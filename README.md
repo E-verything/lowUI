@@ -30,15 +30,20 @@ your fn(&mut Ui) ──▶ draw commands ──▶ diff vs last frame ──▶ 
 
 ## Why lowui
 
-| | lowui | Web-view apps (Tauri, Electron) | GPU toolkits |
-|---|---|---|---|
-| RAM for one window | **8.3 MB** | ~520 MB (Tauri dev, measured) | 32–41 MB (C + Vulkan, measured) |
-| CPU when idle | **0%** (sleeps until input) | varies | often a frame loop |
-| GPU driver loaded | **No** | Yes | Yes |
-| Program size | **1.6 MB** | larger | larger |
-| Language | Rust only | Rust + HTML/JS | varies |
+The same `gallery` screen (glass sidebar, text field, 1280×720 image, slider, button, moving dot) built twice, both as release builds, measured with one script:
 
-All numbers measured on the same Intel Iris Xe laptop with [`tools/measure.ps1`](https://github.com/E-verything/lowUI/blob/main/tools/measure.ps1). Good fits: tray apps, utilities, launchers, settings windows, internal tools, and apps on low-RAM machines.
+| | lowui 0.2 | Tauri 2 (WebView2) |
+|---|---|---|
+| RAM, idle (app + all child processes) | **8.3 MB** (1 process) | 105.5 MB (7 processes) |
+| RAM, animating | **8.7 MB** | 111.5 MB |
+| CPU, idle | **0.0%** | 0.2–0.8% |
+| CPU, animating at 60 fps | **3.4%** of one core | 21–27% of one core |
+| Program size | **1.6 MB** | 4.2 MB (+ WebView2 runtime from Windows) |
+| Clean release build | **1 min 43 s** | 9 min 37 s |
+
+Where Tauri wins: it runs on macOS and Linux, has screen-reader support and IME through the browser engine, every HTML/CSS/JS library and developer works with it, and its pages reload instantly while editing. lowui needs a Rust rebuild for every change.
+
+Measured 2026-12-12 on an Intel Iris Xe laptop (Windows 11, 100% scale), 3 runs each, 10 s per sample after a 6 s start. RAM is Task Manager's "Memory" (private working set) summed over the app and every child process. Both apps used the same release settings (`lto`, `strip`, `codegen-units = 1`, `panic = "abort"`). Good fits for lowui: tray apps, utilities, launchers, settings windows, internal tools, and apps on low-RAM machines.
 
 ## Install
 
