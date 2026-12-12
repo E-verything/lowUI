@@ -14,6 +14,10 @@
 
 [Docs](https://docs.rs/lowui) · [crates.io](https://crates.io/crates/lowui) · [Example](https://github.com/E-verything/lowUI/blob/main/examples/gallery.rs) · [Changelog](https://github.com/E-verything/lowUI/blob/main/CHANGELOG.md)
 
+<img src="https://raw.githubusercontent.com/E-verything/lowUI/main/docs/gallery.png" alt="lowui gallery example: glass sidebar, text field, image, button and slider in an 8.3 MB window" width="900">
+
+<sub>The <code>gallery</code> example: 8.3 MB RAM, 0% CPU idle.</sub>
+
 </div>
 
 lowui is an open-source (MIT OR Apache-2.0) immediate-mode GUI library for Rust. A full window with glass (acrylic) panels, a 1280×720 image, text input and animation runs in **8.3 MB of RAM** and **0% CPU when idle**.
