@@ -1,0 +1,47 @@
+# Build output
+/target/
+**/*.rs.bk
+*.pdb
+
+# Secrets and credentials — never commit
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+credentials.toml
+.cargo/credentials*
+
+# Local, machine-specific config
+.cargo/config.toml
+rust-toolchain.local.toml
+
+# AI agent rules and local notes (kept on this machine only)
+AGENTS.md
+CLAUDE.md
+.claude/
+.codex/
+.cursor/
+
+# Editors and IDEs
+.vscode/
+.idea/
+*.swp
+*~
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Profiling, coverage and logs
+*.log
+perf.data*
+flamegraph*.svg
+*.profraw
+*.profdata
+lcov.info
+tarpaulin-report.html
+/coverage/

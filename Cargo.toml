@@ -1,0 +1,75 @@
+[package]
+name = "lowui"
+version = "0.2.0"
+edition = "2024"
+rust-version = "1.85"
+repository = "https://github.com/E-verything/lowUI"
+description = "Tiny-RAM native GUI for Rust: CPU-drawn widgets, OS-composited glass, no GPU driver, no web view."
+license = "MIT OR Apache-2.0"
+keywords = ["gui", "ui", "lightweight", "native", "windows"]
+categories = ["gui"]
+readme = "README.md"
+include = ["src/**", "examples/**", "Cargo.toml", "README.md", "CHANGELOG.md", "LICENSE-MIT", "LICENSE-APACHE", "NOTICE"]
+
+[dependencies]
+tiny-skia = { version = "0.12", default-features = false, features = ["std", "simd"] }
+# HarfBuzz-compatible shaping (kerning, ligatures) so text advances match browsers exactly.
+rustybuzz = "0.20"
+ab_glyph_rasterizer = "0.1"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_Graphics_Dwm",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_UI_Controls",
+    "Win32_UI_Controls_Dialogs",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_System_LibraryLoader",
+    "Win32_System_DataExchange",
+    "Win32_System_Memory",
+    "Win32_Storage_FileSystem",
+    "Win32_Security",
+    "Win32_UI_Shell",
+    "Win32_System_Com",
+] }
+
+# docs.rs builds on Linux by default; lowui compiles only on Windows.
+[package.metadata.docs.rs]
+default-target = "x86_64-pc-windows-msvc"
+targets = ["x86_64-pc-windows-msvc"]
+
+# Lint set from rust-guide/05-style-lints-ci.md. unsafe stays allowed: the Win32 layer is FFI.
+[lints.rust]
+missing_docs = "warn"
+unreachable_pub = "warn"
+rust_2018_idioms = { level = "warn", priority = -1 }
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+unwrap_used = "warn"
+dbg_macro = "warn"
+todo = "warn"
+print_stdout = "warn"
+undocumented_unsafe_blocks = "warn"
+# Pixel math converts between f32 and integer coordinates on purpose, with clamping where it matters.
+cast_possible_truncation = "allow"
+cast_sign_loss = "allow"
+cast_precision_loss = "allow"
+cast_possible_wrap = "allow"
+cast_lossless = "allow"
+# Short names (x, y, w, h, r, g, b, a) are the domain's own notation.
+many_single_char_names = "allow"
+similar_names = "allow"
+# The frame loop and Win32 message handler are single sequential steps; splitting them adds indirection.
+too_many_lines = "allow"
+
+[profile.release]
+opt-level = 3
+lto = true
+strip = true
+codegen-units = 1
+panic = "abort"

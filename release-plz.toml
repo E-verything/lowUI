@@ -1,0 +1,3 @@
+[workspace]
+# lowui builds only on Windows; the release runner is Linux, and CI already builds it on Windows.
+publish_no_verify = true
