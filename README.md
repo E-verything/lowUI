@@ -12,12 +12,12 @@ The `gallery` example: sidebar, glass panels, text field, a 1280×720 image, sli
 
 | Display scale | RAM | CPU idle | CPU animating (60 fps) |
 |---|---|---|---|
-| 100% | **8.6 MB** | 0.0% | 6% of one core |
-| 125% | 10.3 MB | 0.0% | — |
-| 150% | 12.5 MB | 0.0% | 4–7% of one core |
-| 200% | 16.4 MB | 0.0% | — |
+| 100% | **8.3 MB** | 0.0% | 3–6% of one core |
+| 125% | 10.0 MB | 0.0% | — |
+| 150% | 12.2 MB | 0.0% | 4–7% of one core |
+| 200% | 16.0 MB | 0.0% | — |
 
-Program size: 1.3 MB (0.2, measured 2026-12-12).
+Program size: 1.6 MB (0.2, measured 2026-12-12).
 
 The same kind of window in other stacks, measured on the same machine:
 
@@ -25,7 +25,7 @@ The same kind of window in other stacks, measured on the same machine:
 |---|---|
 | Tauri (WebView2) app, dev mode | ~520 MB |
 | Raven (C + Vulkan) examples | 32–41 MB |
-| lowui gallery | 8.6 MB |
+| lowui gallery | 8.3 MB |
 
 ## How it stays small
 

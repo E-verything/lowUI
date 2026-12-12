@@ -1,7 +1,8 @@
 use crate::Rgba;
 use ab_glyph_rasterizer::{Point, Rasterizer, point};
-use rustybuzz::ttf_parser::{GlyphId, OutlineBuilder};
-use rustybuzz::{Face, UnicodeBuffer};
+use harfrust::font::glyph::outline::{ControlBoundsSink, DrawMemory, DrawOptions, PathSink};
+use harfrust::font::metrics::LineBox;
+use harfrust::{Buffer, Font, GlyphId, ShapeOptions, ShaperFont};
 use std::collections::HashMap;
 
 /// Handle to a font loaded with [`crate::Ui::font`].
@@ -75,7 +76,7 @@ struct Glyph {
 const SUBPIXELS: f32 = 4.0;
 
 pub(crate) struct Fonts {
-    faces: Vec<Face<'static>>,
+    faces: Vec<Font>,
     names: HashMap<String, FontId>,
     glyphs: HashMap<GlyphKey, Glyph>,
     /// Coverage → alpha curve; 1.0 is linear, higher draws heavier strokes (browsers boost contrast).
@@ -98,7 +99,7 @@ impl Outline {
     }
 }
 
-impl OutlineBuilder for Outline {
+impl PathSink for Outline {
     fn move_to(&mut self, x: f32, y: f32) {
         self.last = self.p(x, y);
         self.start = self.last;
@@ -108,13 +109,13 @@ impl OutlineBuilder for Outline {
         self.r.draw_line(self.last, p);
         self.last = p;
     }
-    fn quad_to(&mut self, x1: f32, y1: f32, x: f32, y: f32) {
-        let (c, p) = (self.p(x1, y1), self.p(x, y));
+    fn quad_to(&mut self, cx0: f32, cy0: f32, x: f32, y: f32) {
+        let (c, p) = (self.p(cx0, cy0), self.p(x, y));
         self.r.draw_quad(self.last, c, p);
         self.last = p;
     }
-    fn curve_to(&mut self, x1: f32, y1: f32, x2: f32, y2: f32, x: f32, y: f32) {
-        let (c1, c2, p) = (self.p(x1, y1), self.p(x2, y2), self.p(x, y));
+    fn curve_to(&mut self, cx0: f32, cy0: f32, cx1: f32, cy1: f32, x: f32, y: f32) {
+        let (c1, c2, p) = (self.p(cx0, cy0), self.p(cx1, cy1), self.p(x, y));
         self.r.draw_cubic(self.last, c1, c2, p);
         self.last = p;
     }
@@ -160,19 +161,29 @@ impl Fonts {
             format!("{dir}\\Fonts\\{file}")
         };
         let data = crate::platform::map_file(&path)?;
-        let face = Face::from_slice(data, 0)?;
+        // Borrows the mapped bytes; tables are parsed on first use, not up front.
+        let face = Font::new(data, 0)?;
         let id = FontId(self.faces.len() as u16);
         self.faces.push(face);
         self.names.insert(file.to_owned(), id);
         Some(id)
     }
 
-    pub(crate) fn shape(&self, font: FontId, text: &str, size: f32, tracking: f32) -> Run {
-        let face = &self.faces[font.0 as usize];
-        let mut buf = UnicodeBuffer::new();
+    /// Shapes `text` with the font's default features; unshapeable input yields no glyphs.
+    fn shaped(&self, font: FontId, text: &str) -> Buffer {
+        let mut buf = Buffer::new();
         buf.push_str(text);
-        let out = rustybuzz::shape(face, &[], buf);
-        let upem = face.units_per_em() as f32;
+        buf.guess_segment_properties();
+        let shaper = ShaperFont::new(&self.faces[font.0 as usize]);
+        if harfrust::shape(&shaper, &mut buf, ShapeOptions::new()).is_err() {
+            buf.clear();
+        }
+        buf
+    }
+
+    pub(crate) fn shape(&self, font: FontId, text: &str, size: f32, tracking: f32) -> Run {
+        let out = self.shaped(font, text);
+        let upem = self.faces[font.0 as usize].units_per_em() as f32;
         let track_em = if size > 0.0 { tracking / size } else { 0.0 };
         let mut x = 0.0;
         let mut glyphs = Vec::with_capacity(out.len());
@@ -194,11 +205,8 @@ impl Fonts {
         size: f32,
         tracking: f32,
     ) -> Vec<f32> {
-        let face = &self.faces[font.0 as usize];
-        let mut buf = UnicodeBuffer::new();
-        buf.push_str(text);
-        let out = rustybuzz::shape(face, &[], buf);
-        let upem = face.units_per_em() as f32;
+        let out = self.shaped(font, text);
+        let upem = self.faces[font.0 as usize].units_per_em() as f32;
         let track_em = if size > 0.0 { tracking / size } else { 0.0 };
         let mut at_byte = vec![f32::NAN; text.len() + 1];
         let mut x = 0.0;
@@ -226,18 +234,25 @@ impl Fonts {
 
     /// (ascent, descent) in em from `hhea` (what Chromium uses for line boxes, webfonts and system fonts alike).
     pub(crate) fn metrics(&self, font: FontId) -> (f32, f32) {
-        let face = &self.faces[font.0 as usize];
-        let upem = face.units_per_em() as f32;
+        let (line, upem) = self.line_box(font);
         (
-            face.ascender() as f32 / upem,
-            (face.descender() as f32).abs() / upem,
+            line.ascender.to_f32() / upem,
+            line.descender.to_f32().abs() / upem,
         )
     }
 
     /// `hhea` line gap in em; CSS `line-height: normal` adds it to ascent + descent.
     pub(crate) fn line_gap(&self, font: FontId) -> f32 {
-        let face = &self.faces[font.0 as usize];
-        face.line_gap() as f32 / face.units_per_em() as f32
+        let (line, upem) = self.line_box(font);
+        line.line_gap.to_f32() / upem
+    }
+
+    /// `hhea` line metrics, or `OS/2` typo metrics when the font sets `USE_TYPO_METRICS`; and units per em.
+    fn line_box(&self, font: FontId) -> (LineBox, f32) {
+        let m = self.faces[font.0 as usize].metrics();
+        let typo = m.typo_line.filter(|_| m.use_typo_metrics);
+        let line = typo.or(m.hhea_line).unwrap_or_default();
+        (line, f32::from(m.units_per_em))
     }
 
     fn glyph(&mut self, font: FontId, gid: u16, px: f32, sub: u8) -> &Glyph {
@@ -251,19 +266,33 @@ impl Fonts {
         self.glyphs.entry(key).or_insert_with(|| {
             let scale = px / face.units_per_em() as f32;
             let subx = sub as f32 / SUBPIXELS;
-            let Some(bb) = face.glyph_bounding_box(GlyphId(gid)) else {
-                return Glyph {
-                    left: 0,
-                    top: 0,
-                    w: 0,
-                    h: 0,
-                    cov: Vec::new(),
-                };
+            let empty = Glyph {
+                left: 0,
+                top: 0,
+                w: 0,
+                h: 0,
+                cov: Vec::new(),
             };
-            let left = (bb.x_min as f32 * scale + subx).floor() as i32 - 1;
-            let top = (-(bb.y_max as f32) * scale).floor() as i32 - 1;
-            let w = (bb.x_max as f32 * scale + subx).ceil() as i32 - left + 1;
-            let h = (-(bb.y_min as f32) * scale).ceil() as i32 - top + 1;
+            // Unhinted outline in font units; control-point bounds match the glyf header box.
+            let outlines = face.outline_glyphs();
+            let Some(outline) = outlines.get(GlyphId::new(u32::from(gid))) else {
+                return empty;
+            };
+            let opts = DrawOptions::new();
+            let mut bounds = ControlBoundsSink::new();
+            if outline
+                .draw(&opts, DrawMemory::Scratch, &mut bounds)
+                .is_err()
+            {
+                return empty;
+            }
+            let Some(bb) = bounds.bounding_box() else {
+                return empty;
+            };
+            let left = (bb.x_min * scale + subx).floor() as i32 - 1;
+            let top = (-bb.y_max * scale).floor() as i32 - 1;
+            let w = (bb.x_max * scale + subx).ceil() as i32 - left + 1;
+            let h = (-bb.y_min * scale).ceil() as i32 - top + 1;
             let mut o = Outline {
                 r: Rasterizer::new(w as usize, h as usize),
                 scale,
@@ -272,7 +301,9 @@ impl Fonts {
                 last: point(0.0, 0.0),
                 start: point(0.0, 0.0),
             };
-            face.outline_glyph(GlyphId(gid), &mut o);
+            if outline.draw(&opts, DrawMemory::Scratch, &mut o).is_err() {
+                return empty;
+            }
             let mut cov = vec![0u8; (w * h) as usize];
             let lut = &self.lut;
             o.r.for_each_pixel(|i, v| cov[i] = lut[(v.clamp(0.0, 1.0) * 255.0).round() as usize]);

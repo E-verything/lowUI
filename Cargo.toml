@@ -13,8 +13,8 @@ include = ["src/**", "examples/**", "Cargo.toml", "README.md", "CHANGELOG.md", "
 
 [dependencies]
 tiny-skia = { version = "0.12", default-features = false, features = ["std", "simd"] }
-# HarfBuzz-compatible shaping (kerning, ligatures) so text advances match browsers exactly.
-rustybuzz = "0.20"
+# HarfBuzz shaping (kerning, ligatures) so text advances match browsers exactly; also reads outlines and metrics.
+harfrust = "0.16.2"
 ab_glyph_rasterizer = "0.1"
 
 [target.'cfg(windows)'.dependencies]

@@ -5,7 +5,8 @@ on:
 permissions:
   contents: read
 jobs:
-  # Publishes to crates.io when a merged Release PR bumped the version; otherwise does nothing.
+  # Direct release: publishes when the pushed Cargo.toml version is not on crates.io yet, then tags it;
+  # a push without a version bump does nothing.
   release:
     if: github.repository_owner == 'E-verything'
     runs-on: ubuntu-latest
@@ -35,30 +36,3 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
-  # Opens or updates the Release PR (version bump + CHANGELOG) from new commits.
-  release-pr:
-    if: github.repository_owner == 'E-verything'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      pull-requests: write
-    concurrency:
-      group: release-plz-${{ github.ref }}
-      cancel-in-progress: false
-    steps:
-      - name: Checkout (SHA-256 repository)
-        env:
-          TOKEN: ${{ github.token }}
-        run: |
-          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
-          git init -q --object-format=sha256 .
-          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
-          git config http.https://github.com/.extraheader "$auth"
-          git fetch -q origin '+refs/heads/*:refs/remotes/origin/*' '+refs/tags/*:refs/tags/*'
-          git checkout -q -B "$GITHUB_REF_NAME" "origin/$GITHUB_REF_NAME"
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: release-plz/action@v0.5
-        with:
-          command: release-pr
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
